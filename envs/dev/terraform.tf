@@ -7,15 +7,11 @@ terraform {
       version = "~> 6.0"
     }
   }
-}
 
-provider "aws" {
-  region = var.region
-
-  default_tags {
-    tags = {
-      Project   = "devops-platform"
-      ManagedBy = "terraform"
-    }
+  backend "s3" {
+    key          = "envs/dev/terraform.tfstate"
+    region       = "eu-west-3"
+    encrypt      = true
+    use_lockfile = true
   }
 }
