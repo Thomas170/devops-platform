@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [bootstrap, envs/dev, modules/vpc]
+        dir: [bootstrap, envs/dev, modules/vpc, modules/github-oidc]
     defaults:
       run:
         working-directory: ${{ matrix.dir }}

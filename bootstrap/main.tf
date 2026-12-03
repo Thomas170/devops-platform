@@ -32,3 +32,10 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
+
+module "github_oidc" {
+  source = "../modules/github-oidc"
+
+  github_repository = "Thomas170/devops-platform"
+  state_bucket_arn  = aws_s3_bucket.tfstate.arn
+}
