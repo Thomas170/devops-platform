@@ -9,3 +9,8 @@ output "public_subnet_ids" {
 output "private_subnet_ids" {
   value = [for s in aws_subnet.private : s.id]
 }
+
+output "nat_gateway_id" {
+  description = "ID de la NAT Gateway (null si désactivée)"
+  value       = var.enable_nat_gateway ? aws_nat_gateway.this[0].id : null
+}

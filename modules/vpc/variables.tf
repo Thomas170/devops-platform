@@ -37,3 +37,9 @@ variable "private_subnet_cidrs" {
     error_message = "Chaque élément de private_subnet_cidrs doit être un CIDR valide."
   }
 }
+
+variable "enable_nat_gateway" {
+  description = "Crée une NAT Gateway pour l'accès Internet sortant des subnets privés (payante à l'heure)"
+  type        = bool
+  default     = false
+}
