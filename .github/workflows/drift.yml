@@ -1,0 +1,85 @@
+name: drift-detection
+
+on:
+  schedule:
+    - cron: "17 5 * * *"   # tous les jours à 5h17 UTC
+  workflow_dispatch:        # lancement manuel possible
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Drift (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # jeton OIDC pour AWS
+      issues: write     # ouvrir, commenter, fermer les issues d'alerte
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    defaults:
+      run:
+        working-directory: platform
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: "Drift détecté sur ${{ matrix.env }}"
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: eu-west-3
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=envs/${{ matrix.env }}/terraform.tfstate"
+
+      - name: Terraform plan (détection du drift)
+        id: plan
+        run: |
+          set +e
+          terraform plan -input=false -no-color -detailed-exitcode \
+            -var-file=envs/${{ matrix.env }}.tfvars > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 1 ]; then exit 1; fi
+
+      - name: Ouvrir ou mettre à jour l'issue de drift
+        if: steps.plan.outputs.exitcode == '2'
+        run: |
+          gh label create drift --color B60205 --description "Écart entre Terraform et l'infra réelle" --force
+          {
+            echo "Le plan planifié a détecté des différences entre le code et l'infrastructure \`${{ matrix.env }}\`."
+            echo ""
+            echo "Run : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo '```'
+            head -c 60000 plan.txt
+            echo '```'
+          } > issue.md
+          ISSUE=$(gh issue list --label drift --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          if [ -n "$ISSUE" ]; then
+            gh issue comment "$ISSUE" --body-file issue.md
+          else
+            gh issue create --title "$TITLE" --label drift --body-file issue.md
+          fi
+          exit 1
+
+      - name: Fermer l'issue si le drift est résolu
+        if: steps.plan.outputs.exitcode == '0'
+        run: |
+          ISSUE=$(gh issue list --label drift --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          if [ -n "$ISSUE" ]; then
+            gh issue close "$ISSUE" --comment "Plus de drift détecté. Fermeture automatique."
+          fi
