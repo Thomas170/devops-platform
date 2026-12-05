@@ -78,14 +78,26 @@ jobs:
           terraform plan -input=false -no-color -out=tfplan
           terraform show -no-color tfplan > plan.txt
 
-      - name: Comment the plan on the PR
+      - name: Comment the plan on the PR (create or update)
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MARKER: "<!-- terraform-plan-${{ matrix.env }} -->"
         run: |
           {
+            echo "$MARKER"
             echo "### Terraform plan — \`${{ matrix.env }}\`"
+            echo "Commit : \`${{ github.event.pull_request.head.sha }}\`"
             echo '```'
             head -c 60000 plan.txt
             echo '```'
           } > comment.md
-          gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
+
+          COMMENT_ID=$(gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1)
+
+          if [ -n "$COMMENT_ID" ]; then
+            gh api --method PATCH "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" -F body=@comment.md
+          else
+            gh pr comment "$PR_NUMBER" --body-file comment.md
+          fi
