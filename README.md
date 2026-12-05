@@ -9,3 +9,7 @@ Projet perso d'infrastructure as code : AWS avec Terraform, puis Kubernetes (Hel
 
 ## Statut
 En cours.
+
+## Utilisation
+make plan ENV=dev
+make apply ENV=prod

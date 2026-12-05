@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [bootstrap, envs/dev, modules/vpc, modules/github-oidc]
+        dir: [bootstrap, platform, modules/vpc, modules/github-oidc]
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -54,10 +54,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [dev]
+        env: [dev, prod]
     defaults:
       run:
-        working-directory: envs/${{ matrix.env }}
+        working-directory: platform
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -71,11 +71,14 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform init
-        run: terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+        run: >
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=envs/${{ matrix.env }}/terraform.tfstate"
 
       - name: Terraform plan
         run: |
-          terraform plan -input=false -no-color -out=tfplan
+          terraform plan -input=false -no-color -var-file=envs/${{ matrix.env }}.tfvars -out=tfplan
           terraform show -no-color tfplan > plan.txt
 
       - name: Comment the plan on the PR (create or update)
