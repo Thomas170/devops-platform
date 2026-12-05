@@ -1,3 +1,8 @@
+locals {
+  # Format GitHub avec identifiants immuables : repo:OWNER@OWNER_ID/REPO@REPO_ID
+  subject_prefix = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
+}
+
 # 1. AWS fait confiance aux jetons émis par GitHub Actions
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
@@ -21,11 +26,11 @@ data "aws_iam_policy_document" "trust" {
     }
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_repository}:pull_request",
-        "repo:${var.github_repository}:ref:refs/heads/main",
+        "${local.subject_prefix}:pull_request",
+        "${local.subject_prefix}:ref:refs/heads/main",
       ]
     }
   }

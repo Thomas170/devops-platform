@@ -1,7 +1,27 @@
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.*
-*.tfvars
 crash.log
-.DS_Store
+crash.*.log
+
+# Plans (peuvent contenir des données sensibles)
+tfplan
+*.tfplan
+
+# Valeurs secrètes uniquement (les .tfvars par environnement sont commités)
+*.secret.tfvars
+
+# Surcharges et configuration CLI locales
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Backend (contient le nom du bucket avec le numéro de compte)
 backend.hcl
+
+# macOS
+.DS_Store

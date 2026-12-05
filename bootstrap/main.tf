@@ -36,6 +36,9 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
 module "github_oidc" {
   source = "../modules/github-oidc"
 
-  github_repository = "Thomas170/devops-platform"
-  state_bucket_arn  = aws_s3_bucket.tfstate.arn
+  github_owner     = "Thomas170"
+  github_owner_id  = "64987340"
+  github_repo      = "devops-platform"
+  github_repo_id   = "1476516227"
+  state_bucket_arn = aws_s3_bucket.tfstate.arn
 }
