@@ -1,5 +1,20 @@
-variable "github_repository" {
-  description = "Dépôt autorisé, au format owner/repo"
+variable "github_owner" {
+  description = "Propriétaire du dépôt GitHub (nom)"
+  type        = string
+}
+
+variable "github_owner_id" {
+  description = "Identifiant numérique du propriétaire du dépôt"
+  type        = string
+}
+
+variable "github_repo" {
+  description = "Nom du dépôt GitHub"
+  type        = string
+}
+
+variable "github_repo_id" {
+  description = "Identifiant numérique du dépôt"
   type        = string
 }
 
