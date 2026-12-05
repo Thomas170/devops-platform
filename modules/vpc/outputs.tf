@@ -3,11 +3,13 @@ output "vpc_id" {
 }
 
 output "public_subnet_ids" {
-  value = [for s in aws_subnet.public : s.id]
+  description = "IDs des subnets publics, un par AZ"
+  value       = [for s in aws_subnet.public : s.id]
 }
 
 output "private_subnet_ids" {
-  value = [for s in aws_subnet.private : s.id]
+  description = "IDs des subnets privés, un par AZ"
+  value       = [for s in aws_subnet.private : s.id]
 }
 
 output "nat_gateway_id" {
