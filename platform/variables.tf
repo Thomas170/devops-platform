@@ -22,3 +22,9 @@ variable "private_subnet_cidrs" {
   description = "CIDR des subnets privés, un par AZ"
   type        = list(string)
 }
+
+variable "enable_nat_gateway" {
+  description = "Active la NAT Gateway (payante à l'heure)"
+  type        = bool
+  default     = false
+}
