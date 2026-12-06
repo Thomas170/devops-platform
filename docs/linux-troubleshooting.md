@@ -145,3 +145,28 @@ Pièges :
 - **Diagnostic** : `df -h` montre un disque à 100 %, `du -sh /opt/pgdata/* | sort -h` révèle 8 Go de fichiers `.bk` à côté de 50 Mo de vraies données.
 - **Correction** : supprimer les backups, `restart`, vérifier.
 - **À retenir** : en production, déplacer plutôt que supprimer ; la vraie correction est de stocker les backups ailleurs et d'alerter quand un disque dépasse 80 %.
+
+### Bucharest : connexion PostgreSQL refusée
+- **Symptôme** : `psql -h 127.0.0.1 -U app1user -d app1` → `pg_hba.conf rejects connection`.
+- **Diagnostic 1** : dans `pg_hba.conf`, des règles `host all all 0.0.0.0/0 reject` sont placées au-dessus des règles `trust` d'`app1user`. Postgres applique la **première règle qui correspond**, donc le refus.
+- **Diagnostic 2** : après avoir remonté les règles, refus toujours présent. `SHOW hba_file;` révèle que Postgres lit un autre fichier (sous `/var/...`), pas celui de `/etc/postgresql/`.
+- **Correction** : remettre les règles dans le bon ordre dans le fichier réellement chargé, puis `systemctl reload postgresql`.
+- **À retenir** : ordonner les règles du plus précis au plus général (comme un pare-feu ou des NACL) ; quand une correction logique ne change rien, vérifier qu'on modifie le bon fichier (`SHOW hba_file;`, `nginx -T`, `systemctl cat`).
+
+### Salta : conteneur Docker qui ne démarre pas
+- **Symptôme** : l'application doit répondre sur `localhost:8888`, rien ne marche.
+- **Problème 1** : `ss -tlnp` montre que Nginx occupe déjà le port 8888 → `systemctl stop nginx` + `disable`.
+- **Problème 2** : `docker ps -a` montre le conteneur en `Exited`, `docker logs` → `Cannot find module '/usr/src/app/serve.js'`. Le `CMD` du Dockerfile lance `serve.js` alors que le fichier s'appelle `server.js`.
+- **Correction** : corriger le Dockerfile, `docker build`, supprimer l'ancien conteneur, `docker run -d -p 8888:8888`, vérifier avec `curl`.
+- **À retenir** : modifier le Dockerfile ne suffit pas, il faut reconstruire l'image ; arrêter un service gênant avec systemd plutôt qu'avec `kill` ; comparer les noms (copier-coller, autocomplétion) plutôt que relire.
+
+## Docker (bases du dépannage)
+
+| Commande | Usage |
+|---|---|
+| `docker ps -a` | tous les conteneurs, y compris arrêtés (`Exited (1)` = planté) |
+| `docker logs <conteneur>` | sortie de l'application (`-f` pour suivre) |
+| `docker images` | images disponibles |
+| `docker build -t <nom> .` | reconstruire l'image après modification |
+| `docker rm -f <conteneur>` | supprimer un conteneur |
+| `docker run -d -p 8888:8888 --name <nom> <image>` | lancer en arrière-plan, port machine:conteneur |
