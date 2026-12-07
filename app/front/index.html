@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>devops-platform</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #1f2937; }
+    h1 { font-size: 1.5rem; }
+    .status { display: inline-block; padding: .25rem .75rem; border-radius: 999px; font-weight: 600; }
+    .ok { background: #dcfce7; color: #166534; }
+    .ko { background: #fee2e2; color: #991b1b; }
+    li { padding: .5rem 0; border-bottom: 1px solid #e5e7eb; }
+  </style>
+</head>
+<body>
+  <h1>devops-platform</h1>
+  <p>État de l'API : <span id="health" class="status">…</span></p>
+  <h2>Items</h2>
+  <ul id="items"></ul>
+
+  <script>
+    async function load() {
+      const health = document.getElementById("health");
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        health.textContent = data.status;
+        health.className = "status " + (res.ok ? "ok" : "ko");
+      } catch {
+        health.textContent = "injoignable";
+        health.className = "status ko";
+      }
+
+      try {
+        const res = await fetch("/api/items");
+        const items = await res.json();
+        document.getElementById("items").innerHTML =
+          items.map(i => `<li>${i.id} — ${i.name}</li>`).join("");
+      } catch {
+        document.getElementById("items").innerHTML = "<li>Impossible de charger les items</li>";
+      }
+    }
+    load();
+  </script>
+</body>
+</html>
