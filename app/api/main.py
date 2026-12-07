@@ -16,10 +16,62 @@ LATENCY = Histogram(
     ["method", "path"],
 )
 
-ITEMS = [
-    {"id": 1, "name": "terraform"},
-    {"id": 2, "name": "docker"},
-    {"id": 3, "name": "kubernetes"},
+TOPICS = [
+    {
+        "id": "terraform-aws",
+        "title": "Infrastructure as Code sur AWS",
+        "status": "done",
+        "summary": "VPC multi-AZ (subnets publics/privés, NAT activable), state distant S3 "
+                   "avec verrouillage, modules réutilisables, environnements dev et prod.",
+        "tags": ["Terraform", "AWS", "VPC", "S3"],
+    },
+    {
+        "id": "ci-cd",
+        "title": "CI/CD GitHub Actions",
+        "status": "done",
+        "summary": "fmt, validate, tflint, plan Terraform commenté sur chaque PR, "
+                   "détection quotidienne du drift, Dependabot, branche main protégée.",
+        "tags": ["GitHub Actions", "tflint", "pre-commit"],
+    },
+    {
+        "id": "security",
+        "title": "Sécurité de la chaîne",
+        "status": "done",
+        "summary": "Authentification de la CI sur AWS par OIDC (aucune clé stockée), "
+                   "rôle en lecture seule, conteneurs non-root.",
+        "tags": ["OIDC", "IAM", "Moindre privilège"],
+    },
+    {
+        "id": "linux",
+        "title": "Linux et dépannage",
+        "status": "done",
+        "summary": "Méthode de diagnostic et scénarios pratiqués : service en échec, "
+                   "disque plein, port occupé, limites, droits d'accès.",
+        "tags": ["systemd", "Bash", "Troubleshooting"],
+    },
+    {
+        "id": "docker",
+        "title": "Conteneurisation",
+        "status": "in_progress",
+        "summary": "Images multi-stage non-root avec healthcheck, reverse proxy Nginx, "
+                   "stack Docker Compose. Prochaine étape : build et publication en CI.",
+        "tags": ["Docker", "Compose", "Nginx"],
+    },
+    {
+        "id": "observability",
+        "title": "Observabilité",
+        "status": "planned",
+        "summary": "Métriques Prometheus exposées par l'API, dashboards Grafana, cAdvisor.",
+        "tags": ["Prometheus", "Grafana"],
+    },
+    {
+        "id": "kubernetes",
+        "title": "Kubernetes et GitOps",
+        "status": "planned",
+        "summary": "Déploiement avec Helm, Traefik et Gateway API, probes, autoscaling, "
+                   "déploiement continu avec ArgoCD.",
+        "tags": ["Kubernetes", "Helm", "ArgoCD"],
+    },
 ]
 
 
@@ -39,9 +91,9 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/items")
-def list_items():
-    return ITEMS
+@app.get("/topics")
+def list_topics():
+    return TOPICS
 
 
 @app.get("/metrics")
