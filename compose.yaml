@@ -1,0 +1,13 @@
+services:
+  api:
+    build: ./app/api
+    image: devops-api:dev
+
+  front:
+    build: ./app/front
+    image: devops-front:dev
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
