@@ -24,4 +24,9 @@ terraform.rc
 backend.hcl
 
 # macOS
-.DS_Store.venv/
+.DS_Store
+
+# Python
+.venv/
+__pycache__/
+*.pyc
