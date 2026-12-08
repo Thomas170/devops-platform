@@ -23,3 +23,25 @@ updates:
     groups:
       terraform-providers:
         patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/app/api"
+      - "/app/front"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      docker-images:
+        patterns: ["*"]
+
+  - package-ecosystem: "pip"
+    directory: "/app/api"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      python-dependencies:
+        patterns: ["*"]
