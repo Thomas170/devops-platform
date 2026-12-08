@@ -12,19 +12,60 @@ env:
   TF_VERSION: "1.17.2"
 
 jobs:
+  # Détecte si la PR touche du Terraform. Les jobs suivants tournent toujours
+  # (ce sont des checks requis), mais sautent leurs étapes s'il n'y a rien à vérifier.
+  changes:
+    name: Detect Terraform changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      terraform: ${{ steps.detect.outputs.terraform }}
+    steps:
+      - name: List changed files
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "terraform=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh pr diff "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --name-only)
+          echo "$files"
+          if echo "$files" | grep -qE '\.(tf|tfvars)$|\.terraform\.lock\.hcl$|^\.tflint\.hcl$|^\.github/workflows/terraform\.yml$'; then
+            echo "terraform=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "terraform=false" >> "$GITHUB_OUTPUT"
+          fi
+
   fmt:
     name: Format
+    needs: changes
     runs-on: ubuntu-latest
+    env:
+      RUN_TF: ${{ needs.changes.outputs.terraform }}
     steps:
+      - name: Skip notice
+        if: env.RUN_TF != 'true'
+        working-directory: .
+        run: echo "Aucun fichier Terraform modifié - étapes ignorées"
       - uses: actions/checkout@v7.0.1
+        if: env.RUN_TF == 'true'
       - uses: hashicorp/setup-terraform@v4.0.1
+        if: env.RUN_TF == 'true'
         with:
           terraform_version: ${{ env.TF_VERSION }}
       - run: terraform fmt -check -recursive
+        if: env.RUN_TF == 'true'
 
   validate:
     name: Validate (${{ matrix.dir }})
+    needs: changes
     runs-on: ubuntu-latest
+    env:
+      RUN_TF: ${{ needs.changes.outputs.terraform }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,29 +74,48 @@ jobs:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
+      - name: Skip notice
+        if: env.RUN_TF != 'true'
+        working-directory: .
+        run: echo "Aucun fichier Terraform modifié - étapes ignorées"
       - uses: actions/checkout@v7.0.1
+        if: env.RUN_TF == 'true'
       - uses: hashicorp/setup-terraform@v4.0.1
+        if: env.RUN_TF == 'true'
         with:
           terraform_version: ${{ env.TF_VERSION }}
       - run: terraform init -backend=false
+        if: env.RUN_TF == 'true'
       - run: terraform validate
+        if: env.RUN_TF == 'true'
 
   tflint:
     name: TFLint
+    needs: changes
     runs-on: ubuntu-latest
+    env:
+      RUN_TF: ${{ needs.changes.outputs.terraform }}
     steps:
+      - name: Skip notice
+        if: env.RUN_TF != 'true'
+        working-directory: .
+        run: echo "Aucun fichier Terraform modifié - étapes ignorées"
       - uses: actions/checkout@v7.0.1
+        if: env.RUN_TF == 'true'
       - uses: terraform-linters/setup-tflint@v6.3.2
+        if: env.RUN_TF == 'true'
       - run: tflint --init
+        if: env.RUN_TF == 'true'
       - run: tflint --recursive
+        if: env.RUN_TF == 'true'
 
   plan:
     name: Plan (${{ matrix.env }})
     # Le job tourne toujours sur les PR pour que les checks requis "Plan (dev)" et
-    # "Plan (prod)" soient bien reportés. Sur les PR de Dependabot (aucun secret ni
-    # jeton OIDC), ses étapes sont sautées et le job se termine en succès.
+    # "Plan (prod)" soient bien reportés. Ses étapes sont sautées sur les PR de
+    # Dependabot (aucun secret ni jeton OIDC) et quand aucun fichier Terraform n'a changé.
     if: github.event_name == 'pull_request'
-    needs: [fmt, validate, tflint]
+    needs: [changes, fmt, validate, tflint]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,15 +126,15 @@ jobs:
       matrix:
         env: [dev, prod]
     env:
-      SKIP_PLAN: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+      SKIP_PLAN: ${{ github.event.pull_request.user.login == 'dependabot[bot]' || needs.changes.outputs.terraform != 'true' }}
     defaults:
       run:
         working-directory: platform
     steps:
-      - name: Skip notice for Dependabot
+      - name: Skip notice
         if: env.SKIP_PLAN == 'true'
         working-directory: .
-        run: echo "PR Dependabot (aucun accès AWS) - plan ignoré"
+        run: echo "PR Dependabot ou aucun fichier Terraform modifié - plan ignoré"
 
       - uses: actions/checkout@v7.0.1
         if: env.SKIP_PLAN != 'true'
