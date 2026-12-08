@@ -51,7 +51,10 @@ jobs:
 
   plan:
     name: Plan (${{ matrix.env }})
-    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    # Le job tourne toujours sur les PR pour que les checks requis "Plan (dev)" et
+    # "Plan (prod)" soient bien reportés. Sur les PR de Dependabot (aucun secret ni
+    # jeton OIDC), ses étapes sont sautées et le job se termine en succès.
+    if: github.event_name == 'pull_request'
     needs: [fmt, validate, tflint]
     runs-on: ubuntu-latest
     permissions:
@@ -62,34 +65,47 @@ jobs:
       fail-fast: false
       matrix:
         env: [dev, prod]
+    env:
+      SKIP_PLAN: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
     defaults:
       run:
         working-directory: platform
     steps:
+      - name: Skip notice for Dependabot
+        if: env.SKIP_PLAN == 'true'
+        working-directory: .
+        run: echo "PR Dependabot (aucun accès AWS) - plan ignoré"
+
       - uses: actions/checkout@v7.0.1
+        if: env.SKIP_PLAN != 'true'
 
       - uses: aws-actions/configure-aws-credentials@v6.3.2
+        if: env.SKIP_PLAN != 'true'
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
           aws-region: eu-west-3
 
       - uses: hashicorp/setup-terraform@v4.0.1
+        if: env.SKIP_PLAN != 'true'
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
       - name: Terraform init
+        if: env.SKIP_PLAN != 'true'
         run: >
           terraform init -input=false
           -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
           -backend-config="key=envs/${{ matrix.env }}/terraform.tfstate"
 
       - name: Terraform plan
+        if: env.SKIP_PLAN != 'true'
         run: |
           terraform plan -input=false -no-color -var-file=envs/${{ matrix.env }}.tfvars -out=tfplan
           terraform show -no-color tfplan > plan.txt
 
       - name: Comment the plan on the PR (create or update)
+        if: env.SKIP_PLAN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
