@@ -29,16 +29,17 @@ TOPICS = [
         "id": "ci-cd",
         "title": "CI/CD GitHub Actions",
         "status": "done",
-        "summary": "fmt, validate, tflint, plan Terraform commenté sur chaque PR, "
-                   "détection quotidienne du drift, Dependabot, branche main protégée.",
-        "tags": ["GitHub Actions", "tflint", "pre-commit"],
+        "summary": "Plan Terraform commenté sur chaque PR, détection du drift, build et "
+                   "smoke test des images, publication multi-architecture sur GHCR, "
+                   "Dependabot, branche main protégée.",
+        "tags": ["GitHub Actions", "GHCR", "Dependabot"],
     },
     {
         "id": "security",
         "title": "Sécurité de la chaîne",
         "status": "done",
         "summary": "Authentification de la CI sur AWS par OIDC (aucune clé stockée), "
-                   "rôle en lecture seule, conteneurs non-root.",
+                   "rôle en lecture seule, conteneurs non-root, dépendances surveillées.",
         "tags": ["OIDC", "IAM", "Moindre privilège"],
     },
     {
@@ -52,9 +53,9 @@ TOPICS = [
     {
         "id": "docker",
         "title": "Conteneurisation",
-        "status": "in_progress",
-        "summary": "Images multi-stage non-root avec healthcheck, reverse proxy Nginx, "
-                   "stack Docker Compose. Prochaine étape : build et publication en CI.",
+        "status": "done",
+        "summary": "Images multi-stage non-root avec healthcheck, multi-architecture "
+                   "(amd64 + arm64), reverse proxy Nginx, stack Docker Compose.",
         "tags": ["Docker", "Compose", "Nginx"],
     },
     {
