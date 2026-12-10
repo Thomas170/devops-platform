@@ -1,0 +1,34 @@
+# Sécurité
+
+Comment le projet détecte les vulnérabilités et les mauvaises configurations, et registre des alertes traitées avec la décision prise pour chacune.
+
+## Ce qui est scanné, et quand
+
+| Scan | Cible | Question | Déclencheur | Workflow |
+|---|---|---|---|---|
+| Vulnérabilités des images | l'image construite : paquets système et bibliothèques | « L'image contient-elle des logiciels avec des CVE connues ? » | chaque PR touchant `app/` | `docker.yml` |
+| Mauvaises configurations | le code : Terraform, Dockerfiles | « Ai-je mal configuré quelque chose ? » | chaque PR et chaque push sur `main` | `security.yml` |
+| Images publiées | `api:latest` et `front:latest` sur GHCR | « Une faille a-t-elle été découverte depuis la publication ? » | chaque lundi, ou à la main | `security.yml` |
+
+Règles appliquées : seules les sévérités **HIGH** et **CRITICAL** bloquent, et seules les vulnérabilités **avec un correctif disponible** sont prises en compte pour les images (`ignore-unfixed`).
+
+## Supply chain de la CI
+
+- L'action Trivy est **épinglée par SHA de commit** (`aquasecurity/trivy-action@<sha> # v0.36.0`) et non par tag : en mars 2026, la quasi-totalité des tags de `trivy-action` ont été déplacés vers du code malveillant qui volait les secrets des pipelines. Un SHA ne peut pas être déplacé.
+- Dependabot met à jour le SHA et le commentaire de version.
+- L'authentification sur AWS passe par OIDC (aucun secret longue durée à voler), et le rôle de la CI est en lecture seule.
+
+## Comment traiter une alerte
+
+1. **Supprimer** le composant s'il n'est pas utile à l'exécution (le plus efficace : moins de surface d'attaque).
+2. **Corriger** en montant de version ou en appliquant les mises à jour de sécurité.
+3. **Accepter le risque** seulement avec une justification écrite, au plus près du code concerné (`#trivy:ignore:<ID>` + commentaire), et l'ajouter au registre ci-dessous.
+
+## Registre des alertes traitées
+
+| Date | Cible | Alerte | Sévérité | Décision | Détail |
+|---|---|---|---|---|---|
+| 2026-12-10 | image `api` | `setuptools` 70.3.0, CVE-2025-47273 (path traversal) | HIGH | **Supprimé** | setuptools n'était pas installé directement : il était embarqué dans pip (`pip/_vendor/vendor.txt`), présent deux fois (venv et Python de base). pip ne sert qu'à l'installation : il est désinstallé des deux emplacements dans l'image finale. |
+| 2026-12-10 | image `front` | 27 CVE dans les paquets Alpine de l'image de base (brotli, openssl, libxml2, zlib, musl, busybox…) | 1 CRITICAL, 26 HIGH | **Corrigé** | L'image `nginx-unprivileged` avait été construite avant les correctifs Alpine. `apk upgrade --no-cache` au build (en root), puis retour à l'utilisateur non-root. Compromis : un peu moins de reproductibilité contre les derniers correctifs de sécurité. |
+| 2026-12-10 | `app/front/Dockerfile` | DS-0002 : aucune instruction `USER` | HIGH | **Corrigé** | L'image de base tournait déjà en non-root (utilisateur 101), mais implicitement. `USER 101` rendu explicite pour ne pas dépendre de l'image de base. |
+| 2026-12-10 | `bootstrap/main.tf` | AWS-0132 : bucket du state chiffré sans clé KMS gérée par le client | HIGH | **Risque accepté** | Chiffrement SSE-S3 conservé : bucket privé, versionné, accès limité au rôle de CI, sans donnée sensible. Une clé KMS (environ 1 $/mois + droits IAM) se justifierait sur un compte de production. Exception ciblée sur la seule ressource concernée. |

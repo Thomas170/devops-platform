@@ -39,8 +39,9 @@ TOPICS = [
         "title": "Sécurité de la chaîne",
         "status": "done",
         "summary": "Authentification de la CI sur AWS par OIDC (aucune clé stockée), "
-                   "rôle en lecture seule, conteneurs non-root, dépendances surveillées.",
-        "tags": ["OIDC", "IAM", "Moindre privilège"],
+                   "scan Trivy des images et du Terraform, actions épinglées par SHA, "
+                   "conteneurs non-root, registre des risques acceptés.",
+        "tags": ["OIDC", "Trivy", "DevSecOps"],
     },
     {
         "id": "linux",
