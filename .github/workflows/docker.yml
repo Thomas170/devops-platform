@@ -67,10 +67,24 @@ jobs:
           # PR : amd64 seulement (rapide) ; main : image multi-architecture (Intel + ARM)
           platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name != 'pull_request' }}
+          # Sur PR, l'image est chargée dans le Docker local du runner pour être scannée
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      # Action épinglée par SHA de commit (et non par tag) : un tag peut être déplacé,
+      # comme lors de la compromission de trivy-action en mars 2026.
+      - name: Scan the image with Trivy
+        if: github.event_name == 'pull_request'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
 
   smoke-test:
     name: Smoke test (Compose)
