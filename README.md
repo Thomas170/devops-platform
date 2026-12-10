@@ -2,7 +2,7 @@
 
 Projet personnel de plateforme DevOps sur AWS, construit pour pratiquer les outils et les bonnes pratiques DevOps / Platform Engineering : infrastructure as code avec Terraform, CI/CD GitHub Actions, application conteneurisée publiée sur un registre, sécurité (OIDC, moindre privilège, conteneurs non-root), maîtrise des coûts et détection du drift.
 
-> 🚧 En cours : la suite (observabilité, scan de sécurité, Kubernetes, GitOps) est décrite dans la [feuille de route](#feuille-de-route).
+> 🚧 En cours : la suite (observabilité, Kubernetes, GitOps) est décrite dans la [feuille de route](#feuille-de-route).
 
 ## Architecture
 
@@ -62,11 +62,12 @@ flowchart LR
 │   └── envs/
 │       ├── dev.tfvars
 │       └── prod.tfvars
-├── docs/                   # Fiches de dépannage Linux et Docker, incidents réels
+├── docs/                   # Dépannage Linux et Docker, incidents réels, registre de sécurité
 ├── .github/
 │   ├── workflows/
 │   │   ├── terraform.yml   # Checks Terraform sur chaque PR
-│   │   ├── docker.yml      # Build, smoke test et publication des images
+│   │   ├── docker.yml      # Build, scan, smoke test et publication des images
+│   │   ├── security.yml    # Scans Trivy (configuration, images publiées)
 │   │   └── drift.yml       # Détection quotidienne du drift
 │   └── dependabot.yml      # Mises à jour automatiques des dépendances
 ├── compose.yaml            # Stack locale : front + API
@@ -102,6 +103,8 @@ flowchart LR
 - Le rôle de la CI est en **lecture seule** : il lit l'infrastructure et le state, et ne peut écrire que le fichier de verrou.
 - La publication des images utilise le `GITHUB_TOKEN` éphémère, avec le droit `packages: write` limité au seul job de build.
 - **Dependabot** surveille les actions GitHub, les providers Terraform, les images de base Docker et les dépendances Python. Chaque mise à jour est validée par la CI avant le merge.
+- **Trivy** scanne les images à chaque PR (CVE dans les paquets et les dépendances), le Terraform et les Dockerfiles (mauvaises configurations), et rescanne chaque semaine les images publiées. Les alertes HIGH et CRITICAL bloquent le merge. Chaque alerte traitée est consignée avec sa décision dans le [registre de sécurité](docs/security.md).
+- Les actions sensibles sont **épinglées par SHA de commit** plutôt que par tag, suite à la compromission des tags de `trivy-action` en mars 2026.
 - Branche `main` protégée : PR et CI verte obligatoires.
 
 **Coûts**
@@ -114,7 +117,8 @@ flowchart LR
 | Workflow | Déclencheur | Ce qu'il fait |
 |---|---|---|
 | `terraform.yml` | Chaque PR et chaque push sur `main` | Détecte si la PR touche du Terraform. Si oui : `fmt`, `validate` (par dossier), `tflint`, puis `plan` sur dev et prod, publié en commentaire de la PR. Sinon, les checks requis se terminent en succès sans rien exécuter |
-| `docker.yml` | PR et push sur `main` touchant `app/` ou `compose.yaml` | Sur PR : build des images et smoke test de la stack. Sur `main` : build multi-architecture et publication sur GHCR |
+| `docker.yml` | PR et push sur `main` touchant `app/` ou `compose.yaml` | Sur PR : build des images, scan Trivy des vulnérabilités et smoke test de la stack. Sur `main` : build multi-architecture et publication sur GHCR |
+| `security.yml` | Chaque PR, chaque push sur `main`, chaque lundi | Scan Trivy des mauvaises configurations (Terraform, Dockerfiles). Le lundi : scan des images publiées sur GHCR |
 | `drift.yml` | Chaque nuit, ou à la main | `plan -detailed-exitcode` sur dev et prod. En cas d'écart, ouvre une issue avec le plan. Elle est fermée automatiquement quand l'écart disparaît |
 | Dependabot | Chaque semaine | PR de mise à jour groupées par écosystème (actions, Terraform, Docker, pip) |
 
@@ -157,6 +161,7 @@ make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true"
 
 - [Dépannage Linux](docs/linux-troubleshooting.md) : méthode, commandes et scénarios pratiqués.
 - [Dépannage Docker](docs/docker-troubleshooting.md) : commandes, bonnes pratiques et incidents réels.
+- [Sécurité](docs/security.md) : scans Trivy, supply chain de la CI et registre des alertes traitées.
 
 ## Feuille de route
 
@@ -165,7 +170,7 @@ make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true"
 - [x] CI Terraform : lint, validation, plan commenté sur les PR, détection du drift
 - [x] Application conteneurisée : API + front Nginx, Docker Compose, images multi-architecture publiées sur GHCR
 - [ ] Observabilité : Prometheus, Grafana, cAdvisor
-- [ ] Scan de sécurité des images et du code (Trivy)
+- [x] Scan de sécurité des images et du code (Trivy)
 - [ ] Kubernetes : Helm, Ingress NGINX puis migration vers Traefik / Gateway API, Vault, autoscaling
 - [ ] GitOps avec ArgoCD
 - [ ] Gestion d'incident et postmortem
