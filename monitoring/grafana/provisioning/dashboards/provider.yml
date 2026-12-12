@@ -1,0 +1,10 @@
+# Charge automatiquement les dashboards JSON du dossier monté dans le conteneur
+apiVersion: 1
+providers:
+  - name: devops-platform
+    folder: devops-platform
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
