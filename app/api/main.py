@@ -62,9 +62,10 @@ TOPICS = [
     {
         "id": "observability",
         "title": "Observabilité",
-        "status": "planned",
-        "summary": "Métriques Prometheus exposées par l'API, dashboards Grafana, cAdvisor.",
-        "tags": ["Prometheus", "Grafana"],
+        "status": "done",
+        "summary": "Métriques Prometheus de l'API et des conteneurs (cAdvisor), dashboard "
+                   "Grafana provisionné sur les golden signals, règles d'alerte.",
+        "tags": ["Prometheus", "Grafana", "cAdvisor"],
     },
     {
         "id": "kubernetes",
@@ -81,7 +82,11 @@ TOPICS = [
 async def metrics_middleware(request: Request, call_next):
     start = time.perf_counter()
     response = await call_next(request)
-    path = request.url.path
+    # On étiquette avec le modèle de route ("/items/{id}") et non l'URL brute :
+    # sinon chaque URL inconnue créerait une nouvelle série dans Prometheus
+    # (explosion de cardinalité). Les URL sans route connue sont regroupées.
+    route = request.scope.get("route")
+    path = route.path if route else "unmatched"
     if path != "/metrics":
         LATENCY.labels(request.method, path).observe(time.perf_counter() - start)
         REQUESTS.labels(request.method, path, str(response.status_code)).inc()

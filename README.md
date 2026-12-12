@@ -2,7 +2,7 @@
 
 Projet personnel de plateforme DevOps sur AWS, construit pour pratiquer les outils et les bonnes pratiques DevOps / Platform Engineering : infrastructure as code avec Terraform, CI/CD GitHub Actions, application conteneurisée publiée sur un registre, sécurité (OIDC, moindre privilège, conteneurs non-root), maîtrise des coûts et détection du drift.
 
-> 🚧 En cours : la suite (observabilité, Kubernetes, GitOps) est décrite dans la [feuille de route](#feuille-de-route).
+> 🚧 En cours : la suite (Kubernetes, GitOps) est décrite dans la [feuille de route](#feuille-de-route).
 
 ## Architecture
 
@@ -40,12 +40,15 @@ flowchart LR
 
     user[Navigateur] -->|:8080| front[Nginx<br/>front statique]
     front -->|/api/*| api[API FastAPI<br/>réseau interne uniquement]
-    api -->|/metrics| prom[Prometheus<br/>à venir]
+    prom[Prometheus] -->|scrape /metrics| api
+    prom -->|scrape| cadvisor[cAdvisor<br/>conso. des conteneurs]
+    grafana[Grafana<br/>dashboards provisionnés] -->|PromQL| prom
 ```
 
 - **Front** : page servie par Nginx (non-root), qui affiche les thématiques du projet à partir de l'API.
 - **API** : FastAPI, avec `/health`, `/topics` et `/metrics` (compteur de requêtes et histogramme de latence au format Prometheus).
 - **Reverse proxy** : Nginx transmet `/api/*` à l'API. Un seul point d'entrée, l'API n'est pas exposée, et pas de problème de CORS.
+- **Observabilité** (profil Compose `monitoring`) : Prometheus collecte les métriques de l'API et de cAdvisor toutes les 15 s et évalue les règles d'alerte ; Grafana affiche un dashboard construit sur les golden signals (trafic, erreurs, latence, saturation).
 
 ## Structure du dépôt
 
@@ -63,6 +66,9 @@ flowchart LR
 │       ├── dev.tfvars
 │       └── prod.tfvars
 ├── docs/                   # Dépannage Linux et Docker, incidents réels, registre de sécurité
+├── monitoring/
+│   ├── prometheus/         # Cibles à scraper (prometheus.yml) et règles d'alerte (alerts.yml)
+│   └── grafana/            # Provisioning (source de données, dashboards) et dashboards JSON
 ├── .github/
 │   ├── workflows/
 │   │   ├── terraform.yml   # Checks Terraform sur chaque PR
@@ -70,7 +76,7 @@ flowchart LR
 │   │   ├── security.yml    # Scans Trivy (configuration, images publiées)
 │   │   └── drift.yml       # Détection quotidienne du drift
 │   └── dependabot.yml      # Mises à jour automatiques des dépendances
-├── compose.yaml            # Stack locale : front + API
+├── compose.yaml            # Stack locale : front + API, et observabilité via le profil monitoring
 └── Makefile                # Point d'entrée des commandes Terraform
 ```
 
@@ -107,6 +113,14 @@ flowchart LR
 - Les actions sensibles sont **épinglées par SHA de commit** plutôt que par tag, suite à la compromission des tags de `trivy-action` en mars 2026.
 - Branche `main` protégée : PR et CI verte obligatoires.
 
+**Observabilité**
+- Modèle **pull** de Prometheus : l'API expose `/metrics`, cAdvisor expose la consommation de chaque conteneur.
+- Labels à **faible cardinalité** : les requêtes sont étiquetées avec le modèle de route (`/topics`) et non l'URL brute ; les URL inconnues sont regroupées sous `unmatched`, pour qu'un robot de scan ne crée pas des milliers de séries.
+- Dashboard organisé selon les **4 golden signals**, et latence suivie en **p50 / p95** plutôt qu'en moyenne.
+- Règles d'alerte avec délai (`for:`) pour éviter les fausses alertes : API indisponible (1 min), plus de 5 % d'erreurs 5xx, p95 au-dessus de 500 ms (5 min).
+- **Tout est provisionné par fichiers** (source de données, dashboards) : rien n'est configuré à la main dans Grafana, tout est versionné et relu en PR.
+- Services d'observabilité dans un **profil Compose** séparé : le smoke test de la CI ne démarre que l'application.
+
 **Coûts**
 - La NAT Gateway (environ 1 $ par jour) est **désactivée par défaut** et activable à la demande.
 - Les plans Terraform ne tournent que lorsqu'une PR modifie du Terraform.
@@ -132,6 +146,19 @@ Les vérifications Terraform tournent aussi en local avant chaque commit grâce 
 docker compose up -d --build
 # puis ouvrir http://localhost:8080
 ```
+
+**Lancer l'application avec l'observabilité**
+
+```bash
+docker compose --profile monitoring up -d --build
+```
+
+| Outil | Adresse | Accès |
+|---|---|---|
+| Application | http://localhost:8080 | — |
+| Grafana | http://localhost:3000 | lecture anonyme, ou `admin` / `admin` (`GRAFANA_ADMIN_PASSWORD` pour le changer) |
+| Prometheus | http://localhost:9090 | cibles : *Status → Targets*, alertes : *Alerts* |
+| cAdvisor | http://localhost:8081 | interface brute |
 
 **Utiliser les images publiées** (publiques, multi-architecture)
 
@@ -169,7 +196,7 @@ make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true"
 - [x] Module VPC multi-AZ, environnements dev et prod
 - [x] CI Terraform : lint, validation, plan commenté sur les PR, détection du drift
 - [x] Application conteneurisée : API + front Nginx, Docker Compose, images multi-architecture publiées sur GHCR
-- [ ] Observabilité : Prometheus, Grafana, cAdvisor
+- [x] Observabilité : Prometheus, Grafana, cAdvisor, règles d'alerte (en local avec Compose)
 - [x] Scan de sécurité des images et du code (Trivy)
 - [ ] Kubernetes : Helm, Ingress NGINX puis migration vers Traefik / Gateway API, Vault, autoscaling
 - [ ] GitOps avec ArgoCD

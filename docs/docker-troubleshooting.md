@@ -68,3 +68,12 @@ Lecture de la colonne PORTS de `docker ps` :
 - **Diagnostic** : sur Mac, les conteneurs tournent dans une VM Linux avec son propre disque virtuel. `docker run --rm alpine df -h /` → 58,4 Go, **100 %**. `docker system df` → 21 Go de cache de build et 8 Go d'images inutilisées accumulés depuis 2 ans.
 - **Correction** : `docker builder prune`, `docker image prune -a`, `docker container prune` → disque de la VM de 100 % à 15 %.
 - **À retenir** : un conteneur dépend du disque de la machine qui le fait tourner ; vérifier **le bon disque** ; prévoir un nettoyage régulier du cache (en CI aussi).
+
+### cAdvisor : panneaux CPU / mémoire vides dans Grafana
+- **Symptôme** : les panneaux des conteneurs restent vides alors que la cible `cadvisor` est UP dans Prometheus.
+- **Diagnostic 1** : `count by (name) (container_memory_working_set_bytes)` → `{} 13` : cAdvisor mesure bien les cgroups, mais aucune série n'a de label `name`, donc le filtre `name=~".+"` des panneaux élimine tout.
+- **Fausse piste** : les logs de cAdvisor étaient remplis d'erreurs (`machine-id`, `product_name` introuvables) sans rapport avec le symptôme : propres à la VM de Docker Desktop.
+- **Diagnostic 2** : `Cannot connect to the Docker daemon at unix:///var/run/docker.sock`. Sur Docker Desktop (Mac), monter tout `/var/run` ne suffit pas : il faut monter le socket explicitement.
+- **Diagnostic 3** : après correction, nouveau message : `Registration of the docker container factory failed: ... /run/containerd/containerd.sock: no such file`. Docker 29 délègue les conteneurs à containerd, et cAdvisor doit lui parler aussi. Le socket existait bien dans la VM : vérifié avec `docker compose exec cadvisor ls -la /rootfs/run/containerd/`.
+- **Correction** : monter les deux sockets (`/var/run/docker.sock` et `/run/containerd/containerd.sock`) en lecture seule → `Registration of the docker container factory successfully`, et les 5 conteneurs apparaissent avec leur nom.
+- **À retenir** : chaque correction a fait apparaître une erreur plus précise ; ignorer les logs sans rapport avec le symptôme ; vérifier les hypothèses depuis l'intérieur du conteneur. Le socket Docker donne un contrôle total sur Docker : acceptable pour un outil de supervision local, à éviter en production.
