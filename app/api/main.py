@@ -62,9 +62,10 @@ TOPICS = [
     {
         "id": "observability",
         "title": "Observabilité",
-        "status": "planned",
-        "summary": "Métriques Prometheus exposées par l'API, dashboards Grafana, cAdvisor.",
-        "tags": ["Prometheus", "Grafana"],
+        "status": "done",
+        "summary": "Métriques Prometheus de l'API et des conteneurs (cAdvisor), dashboard "
+                   "Grafana provisionné sur les golden signals, règles d'alerte.",
+        "tags": ["Prometheus", "Grafana", "cAdvisor"],
     },
     {
         "id": "kubernetes",

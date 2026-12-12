@@ -57,7 +57,11 @@ services:
       - /dev/kmsg
     volumes:
       - /:/rootfs:ro
-      - /var/run:/var/run:ro
+      # Le socket Docker, pour associer chaque cgroup à un nom de conteneur.
+      # Monté explicitement : sur Docker Desktop (Mac), monter tout /var/run ne suffit pas.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Docker 29+ délègue les conteneurs et les images à containerd : cAdvisor doit aussi lui parler.
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
     ports:
