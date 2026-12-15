@@ -16,6 +16,7 @@ updates:
       - "/platform"
       - "/modules/vpc"
       - "/modules/github-oidc"
+      - "/modules/web-asg"
     schedule:
       interval: "weekly"
     commit-message:

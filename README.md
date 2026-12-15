@@ -30,6 +30,21 @@ Chaque VPC est réparti sur **2 zones de disponibilité**, avec un subnet public
 | Subnets publics | `10.0.1.0/24`, `10.0.2.0/24` | `10.1.1.0/24`, `10.1.2.0/24` | Entrant et sortant via l'Internet Gateway |
 | Subnets privés | `10.0.11.0/24`, `10.0.12.0/24` | `10.1.11.0/24`, `10.1.12.0/24` | Aucun par défaut, sortant via NAT Gateway (optionnelle) |
 
+### Démo EC2 (activable à la demande)
+
+```mermaid
+flowchart LR
+    internet((Internet)) -->|:80| alb[ALB<br/>subnets publics]
+    alb -->|target group :8000<br/>health check /health| asg
+    subgraph asg[Auto Scaling Group, subnets privés, 2 AZ]
+        ec2a[EC2 Graviton<br/>API en conteneur]
+        ec2b[EC2 Graviton<br/>API en conteneur]
+    end
+    asg -.->|HTTPS sortant| nat[NAT Gateway] -.-> internet
+```
+
+L'API tourne sur deux instances EC2 privées derrière un Application Load Balancer. L'Auto Scaling Group remplace automatiquement une instance dont l'application ne répond plus : lors d'un [test de panne](docs/aws-ec2-demo.md#test-de-panne-du-15122026--perte-brutale-dune-instance), la perte brutale d'une instance n'a causé aucune coupure totale, et la remplaçante a été lancée en moins de 30 s. La démo est éteinte par défaut, l'ALB et la NAT étant facturés à l'heure.
+
 ### Application et chaîne de livraison
 
 ```mermaid
@@ -60,7 +75,8 @@ flowchart LR
 ├── bootstrap/              # Prérequis du compte : bucket du state + rôle OIDC pour la CI
 ├── modules/
 │   ├── vpc/                # VPC multi-AZ, subnets publics/privés, IGW, route tables, NAT optionnelle
-│   └── github-oidc/        # Fédération GitHub Actions → AWS (sans clé d'accès)
+│   ├── github-oidc/        # Fédération GitHub Actions → AWS (sans clé d'accès)
+│   └── web-asg/            # Démo EC2 : ALB, target group, Auto Scaling Group, rôle SSM
 ├── platform/               # Code unique pour tous les environnements
 │   └── envs/
 │       ├── dev.tfvars
@@ -92,6 +108,13 @@ flowchart LR
 - `dev` et `prod` partagent le même code (`platform/`), avec un fichier de valeurs et un state séparés par environnement.
 - Le `Makefile` associe toujours le bon fichier de valeurs au bon state, pour éviter les erreurs d'environnement.
 
+**Calcul (démo EC2)**
+- Instances **en subnets privés, sans IP publique** : seul l'ALB est exposé. Les security groups sont chaînés : les instances n'acceptent que le security group de l'ALB, sur le seul port de l'API.
+- **Pas de SSH** : accès aux instances par SSM Session Manager, avec un rôle IAM (aucune clé, aucun port 22 ouvert).
+- **IMDSv2 obligatoire** et limité à l'instance : les conteneurs ne peuvent pas lire les identifiants du rôle. Disques chiffrés.
+- Health check **ELB** dans l'Auto Scaling Group : une instance est remplacée si l'**application** ne répond plus, pas seulement si la VM tombe.
+- Instances **Graviton (ARM)**, moins chères, rendues possibles par les images multi-architecture.
+
 **Conteneurs**
 - Images **multi-stage** sur des bases `slim` / `alpine` à version figée : légères et reproductibles.
 - Dépendances installées avant la copie du code, pour profiter du cache des couches.
@@ -122,7 +145,7 @@ flowchart LR
 - Services d'observabilité dans un **profil Compose** séparé : le smoke test de la CI ne démarre que l'application.
 
 **Coûts**
-- La NAT Gateway (environ 1 $ par jour) est **désactivée par défaut** et activable à la demande.
+- La NAT Gateway (environ 1 $ par jour) et la démo EC2 (ALB + instances) sont **désactivées par défaut** et activables à la demande. Une validation Terraform empêche d'activer la démo sans la NAT. Le socle réseau (VPC, subnets), gratuit, reste en place.
 - Les plans Terraform ne tournent que lorsqu'une PR modifie du Terraform.
 - Budgets AWS avec alertes (zéro dépense et plafond mensuel).
 
@@ -182,6 +205,11 @@ make apply ENV=prod
 
 # Activer temporairement la NAT Gateway
 make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true"
+
+# Allumer la démo EC2, puis l'éteindre le jour même
+make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true -var=enable_web_demo=true"
+terraform -chdir=platform output -raw web_url
+make apply ENV=dev
 ```
 
 ## Documentation
@@ -189,6 +217,7 @@ make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true"
 - [Dépannage Linux](docs/linux-troubleshooting.md) : méthode, commandes et scénarios pratiqués.
 - [Dépannage Docker](docs/docker-troubleshooting.md) : commandes, bonnes pratiques et incidents réels.
 - [Sécurité](docs/security.md) : scans Trivy, supply chain de la CI et registre des alertes traitées.
+- [Démo EC2](docs/aws-ec2-demo.md) : architecture ALB + Auto Scaling Group, test de panne chronométré, dépannage.
 
 ## Feuille de route
 
@@ -198,6 +227,7 @@ make apply ENV=dev TF_ARGS="-var=enable_nat_gateway=true"
 - [x] Application conteneurisée : API + front Nginx, Docker Compose, images multi-architecture publiées sur GHCR
 - [x] Observabilité : Prometheus, Grafana, cAdvisor, règles d'alerte (en local avec Compose)
 - [x] Scan de sécurité des images et du code (Trivy)
+- [x] Démo EC2 : ALB + Auto Scaling Group multi-AZ, test de panne avec auto-guérison
 - [ ] Kubernetes : Helm, Ingress NGINX puis migration vers Traefik / Gateway API, Vault, autoscaling
 - [ ] GitOps avec ArgoCD
 - [ ] Gestion d'incident et postmortem

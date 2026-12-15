@@ -28,3 +28,20 @@ variable "enable_nat_gateway" {
   type        = bool
   default     = false
 }
+variable "enable_web_demo" {
+  description = "Déploie la démo EC2 (ALB + ASG), payante à l'heure"
+  type        = bool
+  default     = false
+
+  # Les instances privées ont besoin de la NAT pour installer Docker et tirer l'image
+  validation {
+    condition     = !var.enable_web_demo || var.enable_nat_gateway
+    error_message = "enable_web_demo nécessite enable_nat_gateway = true."
+  }
+}
+
+variable "web_image" {
+  description = "Image Docker de l'API déployée sur les instances"
+  type        = string
+  default     = "ghcr.io/thomas170/devops-platform/api:latest"
+}

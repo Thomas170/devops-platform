@@ -12,3 +12,7 @@ output "private_subnet_ids" {
   description = "IDs des subnets privés"
   value       = module.vpc.private_subnet_ids
 }
+output "web_url" {
+  description = "URL de la démo EC2 (null si désactivée)"
+  value       = var.enable_web_demo ? module.web[0].alb_url : null
+}
