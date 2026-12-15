@@ -1,0 +1,15 @@
+#!/bin/bash
+# Exécuté une seule fois, au premier démarrage de l'instance (via cloud-init).
+# Logs : /var/log/cloud-init-output.log
+set -euxo pipefail
+
+# 1. Docker (dépôts Amazon Linux, joints via la NAT)
+dnf install -y docker
+systemctl enable --now docker
+
+# 2. L'API : image publique sur GHCR (multi-arch, donc compatible ARM/Graviton)
+docker run -d \
+  --name api \
+  --restart unless-stopped \
+  -p ${app_port}:8000 \
+  ${image}
