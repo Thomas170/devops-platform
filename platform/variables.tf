@@ -45,3 +45,9 @@ variable "web_image" {
   type        = string
   default     = "ghcr.io/thomas170/devops-platform/api:latest"
 }
+
+variable "enable_static_site" {
+  description = "Déploie le front statique sur S3 + CloudFront"
+  type        = bool
+  default     = false
+}

@@ -19,3 +19,12 @@ module "web" {
   private_subnet_ids = module.vpc.private_subnet_ids
   image              = var.web_image
 }
+
+# Front statique : S3 privé + CloudFront (HTTPS). Quasi gratuit : allumé en permanence en dev.
+module "static_site" {
+  source = "../modules/static-site"
+  count  = var.enable_static_site ? 1 : 0
+
+  name       = var.environment
+  source_dir = "${path.module}/../app/front"
+}
