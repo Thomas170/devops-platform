@@ -30,6 +30,17 @@ Chaque VPC est réparti sur **2 zones de disponibilité**, avec un subnet public
 | Subnets publics | `10.0.1.0/24`, `10.0.2.0/24` | `10.1.1.0/24`, `10.1.2.0/24` | Entrant et sortant via l'Internet Gateway |
 | Subnets privés | `10.0.11.0/24`, `10.0.12.0/24` | `10.1.11.0/24`, `10.1.12.0/24` | Aucun par défaut, sortant via NAT Gateway (optionnelle) |
 
+### Front public : S3 + CloudFront
+
+```mermaid
+flowchart LR
+    user[Navigateur] -->|HTTPS| cf[CloudFront<br/>cache sur les edges<br/>en-têtes de sécurité]
+    cf -->|requêtes signées OAC| s3[(Bucket S3 privé<br/>index.html)]
+    user -.->|accès direct refusé : 403| s3
+```
+
+Le front est en ligne en permanence : https://d270gcw8lqzpnp.cloudfront.net. Le bucket reste privé : seule la distribution CloudFront peut le lire (Origin Access Control). HTTPS est fourni par le certificat CloudFront, et `http://` est redirigé vers `https://`. L'API sera branchée derrière la même URL (`/api/*`).
+
 ### Démo EC2 (activable à la demande)
 
 ```mermaid
@@ -76,7 +87,8 @@ flowchart LR
 ├── modules/
 │   ├── vpc/                # VPC multi-AZ, subnets publics/privés, IGW, route tables, NAT optionnelle
 │   ├── github-oidc/        # Fédération GitHub Actions → AWS (sans clé d'accès)
-│   └── web-asg/            # Démo EC2 : ALB, target group, Auto Scaling Group, rôle SSM
+│   ├── web-asg/            # Démo EC2 : ALB, target group, Auto Scaling Group, rôle SSM
+│   └── static-site/        # Front statique : bucket S3 privé + CloudFront (OAC, HTTPS)
 ├── platform/               # Code unique pour tous les environnements
 │   └── envs/
 │       ├── dev.tfvars
@@ -115,6 +127,12 @@ flowchart LR
 - Health check **ELB** dans l'Auto Scaling Group : une instance est remplacée si l'**application** ne répond plus, pas seulement si la VM tombe.
 - Instances **Graviton (ARM)**, moins chères, rendues possibles par les images multi-architecture.
 
+**Front statique (S3 + CloudFront)**
+- Bucket **privé** avec les 4 verrous *Block Public Access* et sans ACL : CloudFront y accède par **Origin Access Control**, avec une bucket policy limitée à la distribution (`AWS:SourceArn`), ce qui évite qu'une autre distribution puisse le lire.
+- **HTTPS** obligatoire (redirection 301), HTTP/2 et HTTP/3, compression, en-têtes de sécurité gérés par AWS (HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy).
+- **Cache** : `index.html` n'ayant pas de nom versionné, il est mis en cache 60 s seulement. Une nouvelle version est visible en moins d'une minute, sans invalidation.
+- Edges Europe et Amérique du Nord uniquement (`PriceClass_100`), les moins chers.
+
 **Conteneurs**
 - Images **multi-stage** sur des bases `slim` / `alpine` à version figée : légères et reproductibles.
 - Dépendances installées avant la copie du code, pour profiter du cache des couches.
@@ -145,6 +163,7 @@ flowchart LR
 - Services d'observabilité dans un **profil Compose** séparé : le smoke test de la CI ne démarre que l'application.
 
 **Coûts**
+- Le front (S3 + CloudFront) coûte quelques centimes par mois : il reste allumé en permanence en dev.
 - La NAT Gateway (environ 1 $ par jour) et la démo EC2 (ALB + instances) sont **désactivées par défaut** et activables à la demande. Une validation Terraform empêche d'activer la démo sans la NAT. Le socle réseau (VPC, subnets), gratuit, reste en place.
 - Les plans Terraform ne tournent que lorsqu'une PR modifie du Terraform.
 - Budgets AWS avec alertes (zéro dépense et plafond mensuel).
@@ -228,6 +247,8 @@ make apply ENV=dev
 - [x] Observabilité : Prometheus, Grafana, cAdvisor, règles d'alerte (en local avec Compose)
 - [x] Scan de sécurité des images et du code (Trivy)
 - [x] Démo EC2 : ALB + Auto Scaling Group multi-AZ, test de panne avec auto-guérison
+- [x] Front public sur S3 + CloudFront (HTTPS, bucket privé, OAC)
+- [ ] API en Lambda + API Gateway, servie derrière CloudFront (`/api/*`)
 - [ ] Kubernetes : Helm, Ingress NGINX puis migration vers Traefik / Gateway API, Vault, autoscaling
 - [ ] GitOps avec ArgoCD
 - [ ] Gestion d'incident et postmortem
