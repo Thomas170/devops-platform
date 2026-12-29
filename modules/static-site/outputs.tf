@@ -12,3 +12,8 @@ output "bucket_name" {
   description = "Nom du bucket S3 du site"
   value       = aws_s3_bucket.site.id
 }
+
+output "distribution_arn" {
+  description = "ARN de la distribution (autorisée à appeler l'API Lambda)"
+  value       = aws_cloudfront_distribution.site.arn
+}

@@ -1,0 +1,3 @@
+# Dépendances du paquet Lambda : celles de l'API, plus l'adaptateur Lambda -> ASGI
+-r requirements.txt
+mangum==0.22.0

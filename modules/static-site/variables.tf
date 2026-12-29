@@ -13,3 +13,9 @@ variable "html_cache_seconds" {
   type        = number
   default     = 60
 }
+
+variable "api_origin_domain" {
+  description = "Domaine de l'API (Function URL Lambda) servie sous /api/*. null = pas d'API"
+  type        = string
+  default     = null
+}

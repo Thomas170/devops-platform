@@ -51,3 +51,15 @@ variable "enable_static_site" {
   type        = bool
   default     = false
 }
+
+variable "enable_api_lambda" {
+  description = "Déploie l'API en Lambda derrière CloudFront (/api/*)"
+  type        = bool
+  default     = false
+
+  # L'API n'a pas d'URL publique à elle : elle n'est joignable qu'à travers CloudFront
+  validation {
+    condition     = !var.enable_api_lambda || var.enable_static_site
+    error_message = "enable_api_lambda nécessite enable_static_site = true."
+  }
+}

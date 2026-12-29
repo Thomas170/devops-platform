@@ -18,6 +18,7 @@ updates:
       - "/modules/github-oidc"
       - "/modules/web-asg"
       - "/modules/static-site"
+      - "/modules/api-lambda"
     schedule:
       interval: "weekly"
     commit-message:

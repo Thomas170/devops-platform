@@ -25,6 +25,17 @@ module "static_site" {
   source = "../modules/static-site"
   count  = var.enable_static_site ? 1 : 0
 
-  name       = var.environment
-  source_dir = "${path.module}/../app/front"
+  name              = var.environment
+  source_dir        = "${path.module}/../app/front"
+  api_origin_domain = var.enable_api_lambda ? module.api_lambda[0].function_url_domain : null
+}
+
+# API en Lambda, servie par CloudFront sous /api/*. Paquet créé par make lambda-package.
+module "api_lambda" {
+  source = "../modules/api-lambda"
+  count  = var.enable_api_lambda ? 1 : 0
+
+  name                        = var.environment
+  package_path                = "${path.module}/../build/lambda.zip"
+  cloudfront_distribution_arn = module.static_site[0].distribution_arn
 }
